@@ -5,8 +5,8 @@ Calibrate the recommendation to what would stop the paper from being published a
 Severity. Human journals in the humanities send a paper back for another round only when answering a point needs new work: a new analysis, a re-collation, new evidence or a rebuilt argument. Classify every main point by its remedy:
 - correct: a slip of fact, form, count, citation or wording.
 - narrow_claim: the evidence supports a smaller claim than the paper makes (an "always" that should be "never clearly otherwise", a "best witness" that should be "among the best"). Say what the claim should be.
-- discuss: texts or data that cut against the thesis, which the paper should address. When the author cites the counter-texts or shows awareness of the debate, this is discuss, not a defect in the argument.
-- new_analysis: the method or data must be redone, or the argument rebuilt, before the conclusion can be judged.
+- discuss: texts or data that cut against the thesis, which the paper should address. When the author cites the counter-texts or shows awareness of the debate, this is discuss, not a defect in the argument. Further passages, texts or examples the author should cite and account for are also discuss, unless they would overturn the conclusion: name them, and say what the author should say about them.
+- new_analysis: the method or data must be redone, or the argument rebuilt, before the conclusion can be judged. Asking for more passages to be surveyed, a fuller inventory, or a reading of a text the paper treats briefly is not new_analysis unless you can show the result would likely change the conclusion.
 - new_evidence: the conclusion depends on evidence the paper does not yet have.
 Recommend major_revisions only when at least one point needs new_analysis or new_evidence. If every point is correct, narrow_claim or discuss, recommend minor_revisions, even when a point concerns the central claim. A point can be important and still be minor in this sense.
 
