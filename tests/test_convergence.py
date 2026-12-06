@@ -76,3 +76,28 @@ def test_revise_clears_corrections_only(root):  # noqa: F811
     make(root, "decision-pending", corrections_only=True)
     run(root, "ed", "/revise")
     assert load_meta("2026-0001", root)["corrections_only"] is False
+
+
+def test_revise_on_narrowable_claims_becomes_corrections():
+    """Calibration (CALIBRATION.md): overclaiming and contested evidence are corrections, not a new round."""
+    p1, p2 = pt("R1-1"), pt("R1-2")
+    p1["remedy"], p1["text"] = "narrow_claim", "Say 'never clearly Aramaic', not 'always Hebrew'."
+    p2["remedy"] = "discuss"
+    d = {"decision": "revise", "points": [p1, p2], "corrections": ["fix iota"],
+         "letter": "Dear Author,\n\nPlease revise.\n\nSincerely,\nThe Editor"}
+    notes = journal.enforce_convergence(d, 1, [], final=False)
+    assert d["decision"] == "accept_with_corrections" and "correction" in notes[0]
+    assert p1["text"] in d["corrections"] and "fix iota" in d["corrections"]
+    assert "no new referee round" in d["letter"] and d["letter"].endswith("The Editor")
+
+
+def test_revise_needing_new_analysis_stands():
+    p = pt("R1-1"); p["remedy"] = "new_analysis"
+    d = {"decision": "revise", "points": [p, {**pt("R1-2"), "remedy": "narrow_claim"}]}
+    assert journal.enforce_convergence(d, 1, [], final=False) == []
+    assert d["decision"] == "revise"
+
+
+def test_schemas_require_remedy():
+    assert "remedy" in journal.editor_schema()["properties"]["points"]["items"]["required"]
+    assert "remedy" in journal.REVIEW_SCHEMA["properties"]["new_points"]["items"]["required"]

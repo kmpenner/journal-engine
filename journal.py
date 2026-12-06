@@ -28,6 +28,11 @@ CFG = json.loads((ROOT / "config.json").read_text())
 JCFG, _ = config()
 
 POINT_STATUSES = ["open", "fixed", "answered", "declined"]
+# What it takes to answer a point. Only the last two need a new referee round; the rest are corrections the
+# editor can check (calibration against published articles, CALIBRATION.md: overclaiming and contested
+# evidence were being graded as major revisions where human journals asked for corrections).
+REMEDIES = ["correct", "narrow_claim", "discuss", "new_analysis", "new_evidence"]
+ROUND_REMEDIES = {"new_analysis", "new_evidence"}
 REVIEW_SCHEMA = {"type": "object", "properties": {
     "summary": {"type": "string"},
     "strengths": {"type": "array", "items": {"type": "string"}},
@@ -39,7 +44,8 @@ REVIEW_SCHEMA = {"type": "object", "properties": {
         "note": {"type": "string"}}, "required": ["id", "status", "note"], "additionalProperties": False}},
     "new_points": {"type": "array", "items": {"type": "object", "properties": {
         "text": {"type": "string"}, "conclusion_changing": {"type": "boolean"}, "fixable": {"type": "boolean"},
-        "why": {"type": "string"}}, "required": ["text", "conclusion_changing", "fixable", "why"],
+        "remedy": {"type": "string", "enum": REMEDIES},
+        "why": {"type": "string"}}, "required": ["text", "conclusion_changing", "fixable", "remedy", "why"],
         "additionalProperties": False}},
     "originality": {"type": "integer"}, "soundness": {"type": "integer"},
     "clarity": {"type": "integer"}, "significance": {"type": "integer"},
@@ -58,8 +64,10 @@ def editor_schema(final=False, corrections_check=False):
         "points": {"type": "array", "items": {"type": "object", "properties": {
             "id": {"type": "string"}, "text": {"type": "string"},
             "conclusion_changing": {"type": "boolean"}, "fixable": {"type": "boolean"},
+            "remedy": {"type": "string", "enum": REMEDIES},
             "status": {"type": "string", "enum": POINT_STATUSES}},
-            "required": ["id", "text", "conclusion_changing", "fixable", "status"], "additionalProperties": False}},
+            "required": ["id", "text", "conclusion_changing", "fixable", "remedy", "status"],
+            "additionalProperties": False}},
         "corrections": {"type": "array", "items": {"type": "string"}}},
         "required": ["decision", "rationale", "letter", "points", "corrections"]}
 
@@ -239,7 +247,8 @@ def ledger_text(points):
     if not points:
         return ""
     rows = [f"- [{p['id']}] ({p['status']}; {'conclusion-changing' if p.get('conclusion_changing') else 'minor'}"
-            f"{'' if p.get('fixable', True) else '; not fixable by revision'}) {p['text']}" for p in points]
+            f"{'' if p.get('fixable', True) else '; not fixable by revision'}"
+            f"{'; remedy ' + p['remedy'] if p.get('remedy') else ''}) {p['text']}" for p in points]
     return "POINTS LEDGER (every point raised in earlier rounds, with its status):\n\n" + "\n".join(rows)
 
 
@@ -324,16 +333,29 @@ def review(sid, rnd=None):
 
 def enforce_convergence(d, rnd, prior_points, final):
     """Hold the AI editor to the convergence rules in code, whatever the model wrote. Returns notes on what changed.
-    - revise needs at least one open point that changes the conclusion and that revision can fix;
+    - revise needs at least one open point that changes the conclusion, that revision can fix, and whose remedy
+      needs new analysis or evidence (a point answered by narrowing a claim, discussing counter-evidence or
+      correcting a slip becomes a listed correction);
     - the final round cannot end in revise;
     - from round 2, if every open blocking point is new this round, a human editor must look."""
     notes = []
     blocking = [p for p in d.get("points", []) if p.get("status") == "open" and p.get("conclusion_changing")]
     fixable = [p for p in blocking if p.get("fixable", True)]
-    if d["decision"] == "revise" and (final or not fixable):
-        why = "final round" if final else "no open conclusion-changing point that revision can fix"
+    # Points written before `remedy` existed count as needing a round.
+    needs_round = [p for p in fixable if p.get("remedy", "new_analysis") in ROUND_REMEDIES]
+    if d["decision"] == "revise" and (final or not needs_round):
+        why = ("final round" if final else "no open conclusion-changing point that revision can fix" if not fixable
+               else "every open point can be met by a correction, a narrowed claim or added discussion")
         d["decision"] = "accept_with_corrections"
         notes.append(f"revise changed to accept_with_corrections ({why})")
+        listed = d.setdefault("corrections", [])
+        for p in fixable:
+            if p.get("text") and p["text"] not in listed:
+                listed.append(p["text"])
+        if d.get("letter") and not final:
+            d["letter"] = d["letter"].replace("Sincerely,", "Under the journal's rules these points can be met by "
+                "corrections, a more modest statement of the claims or added discussion, so no new referee round "
+                "is needed: the editor will check the corrections listed.\n\nSincerely,", 1)
     if rnd > 1 and blocking:
         old = {p["id"] for p in prior_points}
         if all(p["id"] not in old for p in blocking):
