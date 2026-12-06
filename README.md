@@ -48,3 +48,22 @@ Then create the editorial repo (private) and the Pages repo (public), add the se
 `python -m pytest -q` runs against a fixture journal in `tests/fixtures/journal`.
 
 Licence: MIT. Fonts: SIL Open Font License (see `fonts/`).
+
+## Running referees on subscriptions (agentic transport)
+
+Set `"transport": "tasks"` in a journal's `config.json`, or `JOURNAL_TRANSPORT=tasks` for one run, and model
+calls become task folders under `tasks/<id>/` instead of API calls. The prompts are byte-identical to the API
+route, and replies pass through the same schema checks, convergence rules and decision code.
+
+```
+JOURNAL_ROOT=~/djbs-editorial JOURNAL_TRANSPORT=tasks python journal.py review 2026-0009   # writes tasks
+JOURNAL_ROOT=~/djbs-editorial python tasks.py run --only 2026-0009                         # agents answer
+JOURNAL_ROOT=~/djbs-editorial JOURNAL_TRANSPORT=tasks python journal.py review 2026-0009   # referees in; editor task
+JOURNAL_ROOT=~/djbs-editorial python tasks.py run --only 2026-0009
+JOURNAL_ROOT=~/djbs-editorial JOURNAL_TRANSPORT=tasks python journal.py review 2026-0009   # decision
+```
+
+`agents` in config.json names the agent for each role; `harnesses` maps an agent to a CLI and model
+(defaults in `tasks.py`: `claude-opus`/`claude-sonnet` via Claude Code, `gemini` via Antigravity, `gpt` via
+Codex). Each agent runs in an empty directory with no tools, and `run.json` records which harness and model
+answered; the referee report carries it as `agent_run`. Check each subscription's terms for this use.

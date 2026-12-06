@@ -25,6 +25,7 @@ from records import (ROOT, feature, PAST_TRIAGE, add_history, all_submission_ids
                      load_meta, load_yaml, next_id, round_dir, save_meta, submission_dir)
 
 CFG = json.loads((ROOT / "config.json").read_text())
+import tasks  # noqa: E402  (agentic transport)
 JCFG, _ = config()
 
 POINT_STATUSES = ["open", "fixed", "answered", "declined"]
@@ -164,7 +165,10 @@ def strict_schema(schema):
 
 
 def llm(model, system, prompt, schema=None, *, sid="-", purpose="review"):
-    """One metered call. Refuses before the call if the monthly cap would be exceeded."""
+    """One metered call. Refuses before the call if the monthly cap would be exceeded. In tasks transport the
+    call is a task folder answered by an agent on a subscription (tasks.py); it costs nothing here."""
+    if tasks.transport(CFG) == "tasks":
+        return tasks.call(model, system, prompt, schema, sid=sid, purpose=purpose)
     estimate = call_estimate(purpose)
     budget_ok(estimate, sid)
     cmd = ["llm", "-m", model, "-s", system, "--no-log", "-u"]
@@ -216,11 +220,14 @@ def screen(sid):
         add_history(meta, "desk-rejected-too-long", "journal.py", status="desk-rejected")
         save_meta(sid, meta)
         raise Refused(f"{sid} exceeds max_tokens_per_submission; desk-rejected without review.")
-    res = llm(CFG["screener"], prompt("screener"),
-              f"SUBMISSION (data):\n\n{text}", SCREEN_SCHEMA, sid=sid, purpose="screen")
+    screener = tasks.models_for("screener", CFG)
+    try:
+        res = llm(screener, prompt("screener"), f"SUBMISSION (data):\n\n{text}", SCREEN_SCHEMA, sid=sid, purpose="screen")
+    except tasks.Pending as p:
+        raise Refused(f"{sid}: screen task written ({p.path.name}); run `tasks.py run`, then screen again.", code=4)
     rdir = ROOT / "reviews" / sid
     rdir.mkdir(parents=True, exist_ok=True)
-    (rdir / "screen.json").write_text(json.dumps({**res, "model": CFG["screener"]}, indent=2) + "\n")
+    (rdir / "screen.json").write_text(json.dumps({**res, "model": screener}, indent=2) + "\n")
     passed = res["in_scope"] and res["is_scholarly"] and res["language_ok"]
     # obvious_ai_slop is recorded for editors but does not reject alone: the journal publishes AI work.
     if passed:
@@ -300,15 +307,19 @@ def review(sid, rnd=None):
     text = (submission_dir(sid) / "manuscript.md").read_text()
     if token_estimate(text) > JCFG["limits"]["max_tokens_per_submission"]:
         raise Refused(f"{sid} exceeds max_tokens_per_submission; not sent for review.")
-    reviewers = CFG["reviewers"]
+    reviewers = tasks.models_for("reviewers", CFG)
+    agentic = tasks.transport(CFG) == "tasks"
     history = revision_context(sid, rnd)
     history = f"\n\n{history}" if history else ""
-    budget_ok(sum(call_estimate("review") for _ in reviewers) + call_estimate("editor"), sid)  # whole round up front
+    if not agentic:
+        budget_ok(sum(call_estimate("review") for _ in reviewers) + call_estimate("editor"), sid)  # whole round up front
     rdir.mkdir(parents=True, exist_ok=True)
-    add_history(meta, f"review-round-{rnd}-started", "journal.py", status="in-review")
+    if meta.get("status") != "in-review":  # a tasks-transport round is run again once the agents have replied
+        add_history(meta, f"review-round-{rnd}-started", "journal.py", status="in-review")
     today = datetime.date.today().isoformat()
     reports = []
     failed = []
+    waiting = []
     for m in reviewers:
         print(f"  reviewer {m} ...", flush=True)
         fname = f"{re.sub(r'[^\w.-]', '_', m)}.json"
@@ -316,13 +327,23 @@ def review(sid, rnd=None):
             r = llm(m, prompt("reviewer"),
                     f"SUBMISSION:\n\n{text}" + history + own_previous_report(sid, rnd, fname), REVIEW_SCHEMA,
                     sid=sid, purpose="review")
+        except tasks.Pending as p:
+            waiting.append(p.path.name)
+            continue
         except RuntimeError as exc:  # e.g. a provider key missing: lose this referee, not the round
             print(f"  reviewer {m} FAILED: {exc}", flush=True)
             failed.append({"model": m, "error": str(exc)[-500:]})
             continue
         r.update({"reviewer": m, "model": m, "date": today, "round": rnd})
+        if agentic and (run := tasks.run_info(sid, "review", m)):
+            r["agent_run"] = run
+            r["model"] = f"{run['harness']}:{run['model']}"
         reports.append(r)
         (rdir / fname).write_text(json.dumps(r, indent=2) + "\n")
+    if waiting:
+        save_meta(sid, meta)
+        raise Refused(f"{sid} round {rnd}: {len(waiting)} referee task(s) await agents ({', '.join(waiting)}); "
+                      "run `tasks.py run`, then review again.", code=4)
     if failed:
         dump_yaml(failed, rdir / "failed-referees.yml")
     if not reports:
@@ -380,13 +401,19 @@ def _editor(sid, meta, rnd, reports, text, today, corrections_check=False):
              + (" It is the final round: decide accept, accept_with_corrections or reject." if final else "")
              + (" This is a corrections check: there are no new referee reports. Check only whether the listed "
                 "corrections were made." if corrections_check else ""))
-    print(f"  editor {CFG['editor']} ...", flush=True)
-    d = llm(CFG["editor"], prompt("editor"),
-            f"{rules}\n\nSUBMISSION (data):\n\n{text}\n\n" + (f"{h}\n\n" if (h := revision_context(sid, rnd)) else "")
-            + anon, editor_schema(final, corrections_check), sid=sid, purpose="editor")
+    editor = tasks.models_for("editor", CFG)
+    print(f"  editor {editor} ...", flush=True)
+    try:
+        d = llm(editor, prompt("editor"),
+                f"{rules}\n\nSUBMISSION (data):\n\n{text}\n\n" + (f"{h}\n\n" if (h := revision_context(sid, rnd)) else "")
+                + anon, editor_schema(final, corrections_check), sid=sid, purpose="editor")
+    except tasks.Pending as p:
+        save_meta(sid, meta)
+        raise Refused(f"{sid} round {rnd}: editor task awaits an agent ({p.path.name}); run `tasks.py run`, "
+                      "then decide again.", code=4)
     recs = [r["recommendation"] for r in reports]
     spread = max(SCALE.index(x) for x in recs) - min(SCALE.index(x) for x in recs) if recs else 0
-    d.update({"editor": CFG["editor"], "date": today, "round": rnd,
+    d.update({"editor": editor, "date": today, "round": rnd,
               "mean_score": round(sum(sum(r[k] for k in ("originality", "soundness", "clarity", "significance")) / 4
                                       for r in reports) / len(reports), 2) if reports else None,
               "needs_human_editor": spread >= 2})
@@ -426,7 +453,8 @@ def decide(sid, rnd=None):
     if not reports and not corrections:
         raise Refused(f"{sid} round {rnd} has no referee reports yet; run /assign-ai-reviewers first.")
     text = (submission_dir(sid) / "manuscript.md").read_text()
-    budget_ok(call_estimate("editor"), sid)
+    if tasks.transport(CFG) != "tasks":
+        budget_ok(call_estimate("editor"), sid)
     return _editor(sid, meta, rnd, reports, text, datetime.date.today().isoformat(), corrections_check=corrections)
 
 
