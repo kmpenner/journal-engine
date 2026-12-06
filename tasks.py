@@ -204,15 +204,39 @@ def main(argv=None):
         for d in sorted(TASKS.glob("*/*/task.json")):
             print(("answered " if (d.parent / "reply.json").exists() else "pending  ") + str(d.parent.relative_to(ROOT)))
         return
-    failed = 0
+    sys.exit(1 if run_parallel(todo, cfg) else 0)
+
+
+def harness_of(d, cfg):
+    agent = json.loads((d / "task.json").read_text())["agent"]
+    return {**DEFAULT_HARNESSES, **(cfg.get("harnesses") or {})}[agent]["cli"]
+
+
+def run_parallel(todo, cfg, answer_fn=None):
+    """Answer tasks with one thread per CLI: different subscriptions run at once, while each CLI answers its
+    own tasks one at a time (so one subscription is not hit with several long prompts at once).
+    Returns the number of failed tasks."""
+    from concurrent.futures import ThreadPoolExecutor
+    answer_fn = answer_fn or answer
+    queues = {}
     for d in todo:
-        print(f"  {d.relative_to(ROOT)} ...", flush=True)
-        try:
-            answer(d, cfg)
-        except Exception as exc:  # keep going: one harness down should not stop the others
-            failed += 1
-            print(f"    FAILED: {exc}", flush=True)
-    sys.exit(1 if failed else 0)
+        queues.setdefault(harness_of(d, cfg), []).append(d)
+
+    def work(ds):
+        failed = 0
+        for d in ds:
+            print(f"  {d.relative_to(ROOT)} ...", flush=True)
+            try:
+                answer_fn(d, cfg)
+                print(f"    done {d.name}", flush=True)
+            except Exception as exc:  # keep going: one harness down should not stop the others
+                failed += 1
+                print(f"    FAILED {d.name}: {exc}", flush=True)
+        return failed
+    if not queues:
+        return 0
+    with ThreadPoolExecutor(len(queues)) as ex:
+        return sum(ex.map(work, queues.values()))
 
 
 if __name__ == "__main__":

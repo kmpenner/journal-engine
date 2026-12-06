@@ -93,3 +93,32 @@ def test_workflows_wire_the_tasks_route():
     caller = yaml.safe_load((root / "template/workflows/review.yml").read_text())
     assert "transport" in caller["jobs"]["run"]["with"]
     assert subprocess.run(["bash", "-n", str(root / "scripts/agent_worker.sh")]).returncode == 0
+
+
+def test_run_parallel_one_thread_per_cli(tdir):
+    import threading
+    ds = []
+    for agent, prompt in [("gemini", "A"), ("gemini", "B"), ("gpt", "A"), ("glm", "A")]:
+        with pytest.raises(tasks.Pending) as p:
+            tasks.call(agent, "S", prompt, SCHEMA, sid="x", purpose="review")
+        ds.append(p.value.path)
+    seen, lock = [], threading.Lock()
+
+    def fake(d, cfg):
+        with lock:
+            seen.append((tasks.harness_of(d, cfg), threading.current_thread().name))
+        if "gpt" in d.name:
+            raise RuntimeError("down")
+    tasks.TASKS.mkdir(exist_ok=True)
+    monkey_root = tdir.parent
+    old = tasks.ROOT
+    tasks.ROOT = monkey_root
+    try:
+        assert tasks.run_parallel(ds, {}, answer_fn=fake) == 1
+    finally:
+        tasks.ROOT = old
+    assert len(seen) == 4
+    threads = {}
+    for cli, t in seen:
+        threads.setdefault(cli, set()).add(t)
+    assert all(len(v) == 1 for v in threads.values())
