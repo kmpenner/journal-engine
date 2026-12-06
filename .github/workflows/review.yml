@@ -8,6 +8,7 @@ on:
       id: {type: string, description: "Submission id (YYYY-NNNN)", required: true}
       step: {type: string, description: "screen | review | decide", required: true}
       issue: {type: string, description: "Issue number for the result comment", required: false}
+      transport: {type: string, default: "", description: "api | tasks; empty uses config.json"}
 concurrency:
   group: llm-${{ inputs.id }}
   cancel-in-progress: false
@@ -20,11 +21,14 @@ jobs:
       SID: ${{ inputs.id }}
       STEP: ${{ inputs.step }}
       ISSUE: ${{ inputs.issue }}
+      JOURNAL_TRANSPORT: ${{ inputs.transport }}
     steps:
       - name: Validate inputs
         run: |
           [[ "$SID" =~ ^[0-9]{4}-[0-9]{4}$ ]] || { echo "bad id"; exit 1; }
           [[ -z "$ISSUE" || "$ISSUE" =~ ^[0-9]+$ ]] || { echo "bad issue"; exit 1; }
+          [[ -z "$JOURNAL_TRANSPORT" || "$JOURNAL_TRANSPORT" =~ ^(api|tasks)$ ]] || { echo "bad transport"; exit 1; }
+          [ -n "$JOURNAL_TRANSPORT" ] || echo "JOURNAL_TRANSPORT=" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
         with: {repository: kmpenner/journal-engine, ref: "${{ inputs.engine_ref }}", path: .engine}
@@ -54,13 +58,19 @@ jobs:
           CODE: ${{ steps.run.outputs.code }}
         run: |
           git config user.name "$BOT"; git config user.email "actions@users.noreply.github.com"
-          for d in submissions reviews usage.json; do [ -e "$d" ] && git add -A "$d"; done
+          # Exit 4: the step was written as tasks for agents on the editor's machine (tasks.py worker).
+          if [ "$CODE" = 4 ]; then
+            python -c "import json,sys;json.dump({'step':'$STEP','issue':'$ISSUE'},open('tasks/$SID/pending.json','w'))"
+          fi
+          for d in submissions reviews tasks usage.json; do [ -e "$d" ] && git add -A "$d"; done
           git diff --cached --quiet || { git commit -qm "$SID: AI $STEP"; .engine/scripts/push.sh; }
           [ -z "$ISSUE" ] && exit 0
           status=$(python -c "from records import load_meta;print(load_meta('$SID')['status'])")
           for l in $(gh issue view "$ISSUE" --json labels -q '.labels[].name' | grep '^status:' || true); do gh issue edit "$ISSUE" --remove-label "$l"; done
           gh label create "status:$status" --force >/dev/null; gh issue edit "$ISSUE" --add-label "status:$status"
           gh issue edit "$ISSUE" --remove-label stalled >/dev/null 2>&1 || true
+          gh label create awaiting-agent --color FBCA04 --force >/dev/null
+          if [ "$CODE" = 4 ]; then gh issue edit "$ISSUE" --add-label awaiting-agent; else gh issue edit "$ISSUE" --remove-label awaiting-agent >/dev/null 2>&1 || true; fi
           case "$CODE" in 3) gh label create budget-queued --force >/dev/null; gh issue edit "$ISSUE" --add-label budget-queued ;; esac
           { echo "**AI $STEP** finished (exit $CODE), status \`$status\`."; echo; echo '```'; tail -c 3000 "$RUNNER_TEMP/out.txt"; echo '```'; } > "$RUNNER_TEMP/c.md"
           gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/c.md"

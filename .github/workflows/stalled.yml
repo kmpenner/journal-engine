@@ -25,6 +25,8 @@ jobs:
           python - <<'PY'
           import json, subprocess, time
           from records import all_submission_ids, load_meta
+          from records import journal_cfg
+          AGENT_TIMEOUT_H = float((journal_cfg().get("limits") or {}).get("agent_timeout_hours", 12))
           WAITING = {"desk-screen": "screen", "desk-review": "review", "in-review": "review"}
           def sh(*a): return subprocess.run(a, capture_output=True, text=True).stdout
           active = sh("gh", "run", "list", "-w", "review.yml", "-L", "50", "--json", "status,displayTitle")
@@ -34,10 +36,22 @@ jobs:
               step, issue = WAITING.get(m.get("status")), m.get("issue_number")
               if not step or not issue or busy:
                   continue
-              last = int(sh("git", "log", "-1", "--format=%ct", "--", f"submissions/{sid}").strip() or 0)
+              last = int(sh("git", "log", "-1", "--format=%ct", "--", f"submissions/{sid}", f"tasks/{sid}").strip() or 0)
               if time.time() - last < 3600:
                   continue
               labels = sh("gh", "issue", "view", str(issue), "--json", "labels", "-q", ".labels[].name").split()
+              if "awaiting-agent" in labels:
+                  # Tasks for the editor's local agents: wait agent_timeout_hours, then fall back to the API.
+                  if time.time() - last < AGENT_TIMEOUT_H * 3600:
+                      continue
+                  sh("gh", "issue", "edit", str(issue), "--remove-label", "awaiting-agent")
+                  sh("gh", "workflow", "run", "review.yml", "-f", f"id={sid}", "-f", f"step={step}",
+                     "-f", f"issue={issue}", "-f", "transport=api")
+                  sh("gh", "issue", "comment", str(issue), "--body",
+                     f"No agent answered {sid}'s {step} tasks within {AGENT_TIMEOUT_H} hours; running it through the "
+                     "API instead (this needs the provider keys).")
+                  print(f"{sid}: agent timeout, API fallback")
+                  continue
               if "stalled" in labels:
                   continue
               sh("gh", "label", "create", "stalled", "--color", "B60205", "--force")

@@ -6,6 +6,7 @@ on:
       id: {description: "Submission id (YYYY-NNNN)", required: true}
       step: {description: "screen | review | decide", required: true, type: choice, options: [screen, review, decide]}
       issue: {description: "Issue number for the result comment", required: false}
+      transport: {description: "api | tasks; empty uses config.json", required: false, default: ""}
 permissions:
   contents: write
   issues: write
@@ -19,3 +20,4 @@ jobs:
       id: ${{ inputs.id }}
       step: ${{ inputs.step }}
       issue: ${{ inputs.issue }}
+      transport: ${{ inputs.transport }}

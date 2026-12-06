@@ -38,6 +38,10 @@ DEFAULT_HARNESSES = {
     "gemini": {"cli": "agy", "model": "gemini-4-neon-high"},
     "claude-opus-agy": {"cli": "agy", "model": "claude-opus-5-5-high"},
     "gpt": {"cli": "codex", "model": None},
+    # Hermes, on a subscription provider (commandcode); its default provider is OpenRouter, which is billed.
+    "glm": {"cli": "hermes", "model": "zai-org/GLM-5.3", "provider": "custom"},
+    "kimi": {"cli": "hermes", "model": "moonshotai/Kimi-K2.7-Code", "provider": "custom"},
+    "qwen": {"cli": "hermes", "model": "Qwen/Qwen3.8-Max", "provider": "custom"},
 }
 TASKS = ROOT / "tasks"
 
@@ -143,6 +147,12 @@ def command(h, system, prompt, schema, work):
             r = o.get("structured_output") or o.get("response")
             return r if isinstance(r, dict) else extract_json(r)
         return argv, None, read
+    if h["cli"] == "hermes":
+        (work / "TASK.md").write_text(full)
+        argv = ["hermes", "-z", "Read the file TASK.md in the current directory. It contains your whole task. Do "
+                "what it says and reply with the JSON object only.", "-m", h["model"]] + \
+               (["--provider", h["provider"]] if h.get("provider") else [])
+        return argv, None, extract_json
     if h["cli"] == "codex":
         from journal import strict_schema
         sch.write_text(json.dumps(strict_schema(schema)))

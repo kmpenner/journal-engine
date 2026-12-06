@@ -67,3 +67,19 @@ JOURNAL_ROOT=~/djbs-editorial JOURNAL_TRANSPORT=tasks python journal.py review 2
 (defaults in `tasks.py`: `claude-opus`/`claude-sonnet` via Claude Code, `gemini` via Antigravity, `gpt` via
 Codex). Each agent runs in an empty directory with no tools, and `run.json` records which harness and model
 answered; the referee report carries it as `agent_run`. Check each subscription's terms for this use.
+
+### Web submissions in tasks mode
+
+When `/triage-ok` (or the screen) starts `review.yml` on a journal in tasks mode, the step stops with exit
+code 4: the workflow commits `tasks/<id>/` with a `pending.json` marker, labels the issue `awaiting-agent`
+and comments. On the editor's machine `scripts/agent_worker.sh` (a systemd user timer, every 20 minutes;
+units in `scripts/systemd/`) pulls each editorial repo, answers the pending tasks, pushes the replies and
+re-runs `review.yml` with `transport=tasks`, which ingests them; the referee round and the editor's decision
+take two passes. Install:
+
+```
+cp scripts/systemd/journal-agent-worker.* ~/.config/systemd/user/ && systemctl --user enable --now journal-agent-worker.timer
+```
+
+Fallback: `stalled.yml` re-runs a step still `awaiting-agent` after `limits.agent_timeout_hours` (default
+12) with `transport=api`, which needs the provider keys; without them the step reports the missing key.

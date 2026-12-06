@@ -1,0 +1,8 @@
+[Unit]
+Description=Answer journal referee tasks with local agent CLIs
+
+[Service]
+Type=oneshot
+# Edit the repo paths. The agent CLIs (agy, codex, hermes, claude) must be signed in for this user.
+ExecStart=%h/projects/Research/journal-engine/scripts/agent_worker.sh %h/projects/Research/djbs-editorial %h/projects/Research/djrs-editorial
+TimeoutStartSec=3h
