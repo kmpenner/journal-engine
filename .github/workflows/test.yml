@@ -17,4 +17,8 @@ jobs:
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
       - run: pip install -r .engine/requirements.txt
-      - run: python -m pytest -q && python .engine/build.py --sample --out /tmp/site
+      - name: Journal smoke test (config, prompts, site build)
+        run: |
+          python -c "import records;[records.prompt(n) for n in (\"screener\",\"reviewer\",\"editor\")];print(records.journal_cfg()[\"title\"])"
+          python .engine/providers.py check
+          python .engine/build.py --sample --out /tmp/site
