@@ -21,7 +21,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from records import (ROOT, PAST_TRIAGE, add_history, all_submission_ids, config, dump_yaml, prompt,
+from records import (ROOT, feature, PAST_TRIAGE, add_history, all_submission_ids, config, dump_yaml, prompt,
                      load_meta, load_yaml, next_id, round_dir, save_meta, submission_dir)
 
 CFG = json.loads((ROOT / "config.json").read_text())
@@ -375,7 +375,7 @@ def _editor(sid, meta, rnd, reports, text, today, corrections_check=False):
     (rdir / "decision.json").write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
     (rdir / "letter.md").write_text(d["letter"] + "\n")
     # Disagreement rule: an AI decision is never final when the reports are two or more steps apart.
-    final_decision = JCFG["features"]["ai_decisions_final"] and not d["needs_human_editor"]
+    final_decision = feature("ai_decisions_final", cfg=JCFG) and not d["needs_human_editor"]
     new_status = STATUS_FOR[d["decision"]] if final_decision else "decision-pending"
     add_history(meta, f"ai-editor-{d['decision']}" + ("" if final_decision else "-recommendation"), "journal.py",
                 status=new_status)

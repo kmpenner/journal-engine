@@ -45,7 +45,7 @@ def scaffold(dest, abbrev, title, field, owner, citation="author-date", scriptur
     cfg = yaml.safe_load(cfg_path.read_text()) or {}
     cfg.update({
         "title": title, "abbrev": abbrev, "field": field,
-        "features": {"scripture": bool(scripture)},
+        "features": {**(cfg.get("features") or {}), "scripture": bool(scripture)},
         "citation": {"label": "SBL" if citation == "notes" else "Chicago", "default": citation, "csl": CSL[citation]},
         "editorial_repo": f"{owner}/{a}-editorial", "public_repo": f"{owner}/{public}",
         "bot_name": f"{a}-bot", "base_url": f"https://{owner}.github.io/{public}/",
