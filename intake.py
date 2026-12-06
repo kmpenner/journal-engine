@@ -234,12 +234,24 @@ def apply(sid, result, by="intake.py"):
 # ---------------------------------------------------------------- issue form
 
 def parse_issue_form(body):
-    """GitHub issue forms render as '### Label' followed by the value. Returns {label: value}."""
-    fields = {}
+    """GitHub issue forms render as '### Label' followed by the value. Returns {label: value}.
+    A '### ' line whose text is not a form label (a subheading in a pasted manuscript) stays in the
+    value of the field it appears in."""
+    labels = FORM_LABELS
+    fields, current = {}, None
     for part in re.split(r"^### ", body, flags=re.M)[1:]:
         label, _, value = part.partition("\n")
-        fields[label.strip()] = value.strip()
+        label = label.strip()
+        if label in labels or current is None:
+            current = label
+            fields[label] = value.strip()
+        else:
+            fields[current] = (fields[current] + "\n\n### " + label + "\n" + value).strip()
     return fields
+
+
+FORM_LABELS = {"Title", "Section", "Abstract", "Keywords", "Authors", "Submitter ORCID iD", "AI disclosure",
+               "Manuscript", "Declarations", "Citation style", "Response to reviewers"}
 
 
 def meta_from_form(fields, sid, issue_number, author, issue_title=None):

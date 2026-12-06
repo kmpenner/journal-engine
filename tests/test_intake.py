@@ -93,3 +93,10 @@ def test_resubmission_after_rejection_is_not_a_duplicate():
     assert intake.is_resubmission({"submitter_github": "me"}, old)
     assert not intake.is_resubmission({"submitter_github": "other"}, old)
     assert not intake.is_resubmission({"submitter_github": "me"}, {**old, "status": "in-review"})
+
+
+def test_manuscript_subheadings_stay_in_manuscript():
+    body = GOOD_BODY.replace("### Declarations", "### Not a label\n\nMore text.\n\n### Declarations")
+    fields = intake.parse_issue_form(body)
+    assert "### Not a label" in fields["Manuscript"] and "More text." in fields["Manuscript"]
+    assert "Not a label" not in fields
