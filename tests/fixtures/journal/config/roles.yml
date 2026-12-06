@@ -1,0 +1,9 @@
+# GitHub usernames -> roles (SPEC §3). Enforced by commands.yml and intake.
+editors:                 # editor-in-chief / managing editors: final decisions, publish
+  - kmpenner
+section_editors: []      # each: {user: <login>, sections: [articles]}
+reviewers: []            # human referees: GitHub logins
+production: []           # copyeditors / layout editors
+trusted_submitters: []   # skip the triage gate and per-account limits (SPEC §11.1 point 1)
+names:                   # display names on the editorial team page
+  kmpenner: "Ken M. Penner"

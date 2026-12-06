@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="{{ cfg.primary_language or 'en' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ cfg.title }}{% endblock %}</title>
+<meta name="description" content="{% block description %}{{ cfg.tagline }}{% endblock %}">
+<link rel="preload" href="{{ root }}static/fonts/GentiumBookPlus-Regular.woff2" as="font" type="font/woff2" crossorigin>
+{% for css in ["fonts", "tokens", "base", "layout", "components", "article"] %}<link rel="stylesheet" href="{{ root }}static/css/{{ css }}.css">
+{% endfor %}<link rel="stylesheet" href="{{ root }}static/css/print.css" media="print">
+<link rel="alternate" type="application/rss+xml" title="{{ cfg.title }}" href="{{ root }}feed.xml">
+{% block head %}{% endblock %}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <p class="brand"><a href="{{ root }}">{{ cfg.title }}</a> <span class="abbr">{{ cfg.abbrev }}</span></p>
+    <nav aria-label="Primary">
+      <a href="{{ root }}issues/">Issues</a>
+      <a href="{{ root }}about/">About</a>
+      <a href="{{ root }}about/editorial-team/">Editorial team</a>
+      <a href="{{ root }}submit/">Submit</a>
+    </nav>
+  </div>
+</header>
+{% if sample_build %}<p class="sample-banner" role="note">SAMPLE BUILD. Contains fictional test content from examples/.</p>{% endif %}
+<main id="main" class="wrap">
+{% block content %}{% endblock %}
+</main>
+<footer class="site">
+  <div class="wrap">
+    <p>{{ cfg.title }} ({{ cfg.abbrev }}). Content licensed under
+      <a href="{{ cfg.licence_url }}" rel="license">{{ cfg.licence }}</a>.
+      Published by {{ cfg.publisher }}. <a href="{{ root }}feed.xml">RSS</a> · <a href="{{ root }}sitemap.xml">Sitemap</a> · <a href="{{ root }}api/articles.json">JSON</a></p>
+    {% if cfg.issn_online %}<p class="issn">ISSN {{ cfg.issn_online }} (online)</p>{% endif %}
+    <p class="small">Authors may use AI, with disclosure; submissions are refereed and edited with AI. See the <a href="{{ root }}about/policies/ai-policy/">AI policy</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

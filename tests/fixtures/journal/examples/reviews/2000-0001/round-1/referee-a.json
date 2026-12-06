@@ -1,0 +1,9 @@
+{
+  "summary": "SAMPLE REPORT. The manuscript exists to test the template and makes no scholarly claim.",
+  "strengths": ["The headings and bibliography render in the article template."],
+  "weaknesses": ["Sample content: no argument is developed."],
+  "suspect_citations": [],
+  "originality": 3, "soundness": 4, "clarity": 6, "significance": 2,
+  "recommendation": "minor_revisions",
+  "reviewer": "referee-a", "model": "sample", "date": "2026-11-03", "round": 1
+}

@@ -1,0 +1,16 @@
+# Sections (SPEC §4). Word limits are checked at intake.
+- id: articles
+  title: Articles
+  description: Full-length research articles, 6,000 to 12,000 words.
+  min_words: 1500
+  max_words: 12000
+- id: notes
+  title: Notes
+  description: Short, focused contributions and textual observations, up to 3,000 words.
+  min_words: 300
+  max_words: 3000
+- id: reviews
+  title: Book Reviews
+  description: Critical reviews of recent monographs and editions, 800 to 2,000 words.
+  min_words: 300
+  max_words: 2000

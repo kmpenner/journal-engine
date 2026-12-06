@@ -1,0 +1,104 @@
+name: intake-pr
+# Option B (SPEC §5.2): a pull request adding submissions/new-<slug>/submission.md and manuscript.md.
+# submission.md holds the issue-form fields ("### Section", "### Abstract", ...); manuscript.md is the article.
+# pull_request_target runs this workflow from the base branch. The PR's files are fetched through the API
+# as data and never checked out or executed. No LLM secrets here (SPEC §11.1).
+on:
+  workflow_call:
+    inputs:
+      engine_ref: {type: string, default: v1, description: "journal-engine tag or branch"}
+concurrency:
+  group: intake-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_TITLE: ${{ github.event.pull_request.title }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: {repository: kmpenner/journal-engine, ref: "${{ inputs.engine_ref }}", path: .engine}
+      - name: Engine environment
+        run: |
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/.engine" >> "$GITHUB_ENV"
+          echo "JOURNAL_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r .engine/requirements.txt
+      - name: Bot identity
+        run: echo "BOT=$(python -c 'import records;print(records.bot_name())')" >> "$GITHUB_ENV"
+      - name: Fetch the submission files from the PR (data only)
+        id: files
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate -q '.[].filename' > "$RUNNER_TEMP/files.txt"
+          dirs=$(sed -n 's#^\(submissions/new-[a-z0-9-]\{1,60\}\)/.*#\1#p' "$RUNNER_TEMP/files.txt" | sort -u)
+          others=$(grep -v -E '^submissions/new-[a-z0-9-]{1,60}/(submission|manuscript)\.md$' "$RUNNER_TEMP/files.txt" || true)
+          if [ "$(echo "$dirs" | grep -c .)" != 1 ] || [ -n "$others" ]; then
+            echo "problem=The PR must add only submission.md and manuscript.md in one submissions/new-<slug>/ folder (lower-case letters, digits, hyphens)." >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for f in submission manuscript; do
+            gh api -H "Accept: application/vnd.github.raw" "repos/$HEAD_REPO/contents/$dirs/$f.md?ref=$HEAD_SHA" > "$RUNNER_TEMP/$f.md" || {
+              echo "problem=Missing $dirs/$f.md." >> "$GITHUB_OUTPUT"; exit 0; }
+          done
+          if [ "$(wc -c < "$RUNNER_TEMP/manuscript.md")" -gt 5000000 ]; then
+            echo "problem=manuscript.md is larger than 5 MB." >> "$GITHUB_OUTPUT"; exit 0
+          fi
+      - name: Refuse a malformed PR
+        if: steps.files.outputs.problem != ''
+        env:
+          PROBLEM: ${{ steps.files.outputs.problem }}
+        run: |
+          gh pr comment "$PR" --body "Intake could not take this submission in: $PROBLEM See SPEC §5.2."
+          exit 1
+      - name: Open the submission issue
+        id: issue
+        run: |
+          set -euo pipefail
+          { cat "$RUNNER_TEMP/submission.md"; printf '\n\n### Manuscript\n\nSubmitted as `manuscript.md` in pull request #%s by @%s.\n' "$PR" "$AUTHOR"; } > "$RUNNER_TEMP/body.md"
+          title=$(python -c "import sys,intake;f=intake.parse_issue_form(open(sys.argv[1]).read());print(f.get('Title') or sys.argv[2])" "$RUNNER_TEMP/body.md" "$PR_TITLE")
+          case "$title" in "[Submission]"*) ;; *) title="[Submission] $title";; esac
+          # Issues opened with github.token do not trigger intake.yml, so intake runs once, here.
+          url=$(gh issue create --title "$title" --label submission --body-file "$RUNNER_TEMP/body.md")
+          echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+      - name: Intake checks
+        id: intake
+        env:
+          ISSUE: ${{ steps.issue.outputs.number }}
+          TITLE: ${{ steps.issue.outputs.title }}
+        run: |
+          set +e
+          python .engine/intake.py from-issue --issue "$ISSUE" --author "$AUTHOR" --body-file "$RUNNER_TEMP/body.md" \
+            --title "$TITLE" --manuscript-file "$RUNNER_TEMP/manuscript.md" --check-orcid > "$RUNNER_TEMP/result.json"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/result.json"
+      - name: Commit, label, comment, close the PR
+        env:
+          ISSUE: ${{ steps.issue.outputs.number }}
+        run: |
+          state=$(python -c "import json;print(json.load(open('$RUNNER_TEMP/result.json'))['state'])")
+          sid=$(python -c "import json;print(json.load(open('$RUNNER_TEMP/result.json'))['id'])")
+          git config user.name "$BOT"; git config user.email "actions@users.noreply.github.com"
+          git add "submissions/$sid" && git commit -qm "intake: $sid ($state) by @$AUTHOR via PR #$PR" && .engine/scripts/push.sh
+          gh label create "status:$state" --force >/dev/null
+          gh issue edit "$ISSUE" --add-label "status:$state"
+          python - "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/comment.md" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print(f"**Submission {r['id']}**: intake state `{r['state']}`.\n")
+          for e in r.get("errors", []): print(f"- ❌ {e}")
+          for w in r.get("warnings", []): print(f"- ⚠️ {w}")
+          if r["state"] == "submitted": print("\nReceived. An editor will triage it (`/triage-ok`) before AI review.")
+          elif r["state"] == "needs-info": print("\nPlease fix the problems above and open a new pull request, or ask the editor.")
+          PY
+          gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/comment.md"
+          gh pr close "$PR" --comment "Taken in as submission $sid; follow it in #$ISSUE. The files are now in submissions/$sid/, so this PR is closed unmerged."
+          if [ "$state" = spam ]; then gh issue close "$ISSUE" --reason "not planned"; gh issue lock "$ISSUE"; fi

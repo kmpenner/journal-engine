@@ -1,0 +1,62 @@
+name: Submission
+description: Submit an article to the Journal of Digital Biblical Studies
+title: "[Submission] "
+labels: [submission]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Put the article title in the title box above, after "[Submission]". Read the [author guidelines](https://kmpenner.github.io/journal-of-digital-biblical-studies/about/policies/author-guidelines/) first. AI use is permitted with disclosure. Every submitter must have an ORCID iD.
+  - type: dropdown
+    id: section
+    attributes:
+      label: Section
+      options: [Articles, Notes, Reviews]
+    validations: {required: true}
+  - type: textarea
+    id: abstract
+    attributes: {label: Abstract, description: "150–250 words."}
+    validations: {required: true}
+  - type: input
+    id: keywords
+    attributes: {label: Keywords, description: "Comma-separated."}
+    validations: {required: true}
+  - type: textarea
+    id: authors
+    attributes:
+      label: Authors
+      description: "YAML list (no code fences)."
+      value: |
+        - name: "Your Name"
+          kind: human
+          orcid: 0000-0000-0000-0000
+          affiliation: ""
+          corresponding: true
+    validations: {required: true}
+  - type: input
+    id: orcid
+    attributes: {label: Submitter ORCID iD, description: "Required. Format 0000-0000-0000-0000.", placeholder: "0000-0002-1825-0097"}
+    validations: {required: true}
+  - type: textarea
+    id: ai_disclosure
+    attributes: {label: AI disclosure, description: "List the AI models you used, if any (e.g. Claude Opus 5.5, GPT-6.1 Sol), or write none."}
+    validations: {required: true}
+  - type: textarea
+    id: manuscript
+    attributes:
+      label: Manuscript
+      description: "Paste Markdown, or attach a single .docx file here (PDF is not accepted)."
+    validations: {required: true}
+  - type: checkboxes
+    id: declarations
+    attributes:
+      label: Declarations
+      options:
+        - label: The work is original and not under review elsewhere.
+          required: true
+        - label: I agree to publication under CC BY 4.0.
+          required: true
+        - label: The AI disclosure above is complete and accurate.
+          required: true
+        - label: I have checked that every cited source exists.
+          required: true

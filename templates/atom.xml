@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>{{ cfg.title }}</title>
+  <subtitle>{{ cfg.tagline }}</subtitle>
+  <link href="{{ base }}atom.xml" rel="self"/>
+  <link href="{{ base }}"/>
+  <id>{{ base }}</id>
+  <updated>{{ updated }}T00:00:00Z</updated>
+  {% for a in articles %}
+  <entry>
+    <title>{{ a._title }}</title>
+    <link href="{{ base }}articles/{{ a.id }}/"/>
+    <id>{{ base }}articles/{{ a.id }}/</id>
+    {% if a.publication and a.publication.published %}<updated>{{ a.publication.published }}T00:00:00Z</updated>{% endif %}
+    {% for au in a.authors %}<author><name>{{ au.name }}</name></author>
+    {% endfor %}<summary>{{ a.abstract }}</summary>
+  </entry>
+  {% endfor %}
+</feed>

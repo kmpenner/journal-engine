@@ -1,0 +1,15 @@
+name: commands
+# Calls the shared journal engine; journal-specific settings are in config/.
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: write
+  issues: write
+  actions: write
+jobs:
+  run:
+    uses: kmpenner/journal-engine/.github/workflows/commands.yml@v1
+    secrets: inherit
+    with:
+      engine_ref: v1

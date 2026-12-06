@@ -1,0 +1,16 @@
+name: archive
+# Calls the shared journal engine; journal-specific settings are in config/.
+on:
+  workflow_dispatch:
+    inputs:
+      sandbox: {description: "Use sandbox.zenodo.org (test DOIs)", type: boolean, default: false}
+permissions:
+  contents: write
+  actions: write
+jobs:
+  run:
+    uses: kmpenner/journal-engine/.github/workflows/archive.yml@v1
+    secrets: inherit
+    with:
+      engine_ref: v1
+      sandbox: ${{ inputs.sandbox }}

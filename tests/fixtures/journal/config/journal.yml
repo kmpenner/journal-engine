@@ -1,0 +1,33 @@
+title: Digital Journal of Biblical Studies
+abbrev: DJBS
+tagline: Biblical studies refereed and edited with AI. AI use by authors is permitted
+  and disclosed.
+issn_online: null
+publisher: Journal of Digital Biblical Studies (independent)
+licence: CC-BY-4.0
+licence_url: https://creativecommons.org/licenses/by/4.0/
+doi_prefix: null
+zenodo_community: null
+base_url: https://kmpenner.github.io/journal-of-digital-biblical-studies/
+primary_language: en
+citation_style: SBL Handbook of Style, 2nd ed. (CSL)
+submit_url: https://github.com/kmpenner/jdbs-editorial/issues/new?template=submission.yml
+features:
+  scripture: true
+limits:
+  max_open_submissions_per_account: 2
+  max_new_submissions_per_account: 1
+  new_submission_window_days: 7
+  max_review_rounds: 3
+  new_account_days: 90
+  max_manuscript_bytes: 5000000
+  max_tokens_per_submission: 150000
+  review_timeout_days: 28
+  duplicate_similarity: 0.5
+  min_manuscript_words: 1500
+field: biblical studies
+citation:
+  label: SBL
+  default: notes
+editorial_repo: example/djbs-editorial
+public_repo: example/djbs-site

@@ -1,0 +1,68 @@
+name: review
+# The only workflow holding LLM keys. workflow_dispatch only: started by commands.yml after a role
+# check, or manually by a repository writer. Never triggered by issue or comment events directly.
+on:
+  workflow_call:
+    inputs:
+      engine_ref: {type: string, default: v1, description: "journal-engine tag or branch"}
+      id: {type: string, description: "Submission id (YYYY-NNNN)", required: true}
+      step: {type: string, description: "screen | review | decide", required: true}
+      issue: {type: string, description: "Issue number for the result comment", required: false}
+concurrency:
+  group: llm-${{ inputs.id }}
+  cancel-in-progress: false
+jobs:
+  llm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SID: ${{ inputs.id }}
+      STEP: ${{ inputs.step }}
+      ISSUE: ${{ inputs.issue }}
+    steps:
+      - name: Validate inputs
+        run: |
+          [[ "$SID" =~ ^[0-9]{4}-[0-9]{4}$ ]] || { echo "bad id"; exit 1; }
+          [[ -z "$ISSUE" || "$ISSUE" =~ ^[0-9]+$ ]] || { echo "bad issue"; exit 1; }
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: {repository: kmpenner/journal-engine, ref: "${{ inputs.engine_ref }}", path: .engine}
+      - name: Engine environment
+        run: |
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/.engine" >> "$GITHUB_ENV"
+          echo "JOURNAL_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r .engine/requirements.txt -r .engine/requirements-llm.txt
+      - name: Bot identity
+        run: echo "BOT=$(python -c 'import records;print(records.bot_name())')" >> "$GITHUB_ENV"
+      - name: Configure model providers
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: python .engine/providers.py setup
+      - name: Run step
+        id: run
+        run: |
+          set +e
+          python .engine/journal.py "$STEP" "$SID" > "$RUNNER_TEMP/out.txt" 2>&1
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/out.txt"
+      - name: Commit and report
+        if: always()
+        env:
+          CODE: ${{ steps.run.outputs.code }}
+        run: |
+          git config user.name "$BOT"; git config user.email "actions@users.noreply.github.com"
+          for d in submissions reviews usage.json; do [ -e "$d" ] && git add -A "$d"; done
+          git diff --cached --quiet || { git commit -qm "$SID: AI $STEP"; .engine/scripts/push.sh; }
+          [ -z "$ISSUE" ] && exit 0
+          status=$(python -c "from records import load_meta;print(load_meta('$SID')['status'])")
+          for l in $(gh issue view "$ISSUE" --json labels -q '.labels[].name' | grep '^status:' || true); do gh issue edit "$ISSUE" --remove-label "$l"; done
+          gh label create "status:$status" --force >/dev/null; gh issue edit "$ISSUE" --add-label "status:$status"
+          gh issue edit "$ISSUE" --remove-label stalled >/dev/null 2>&1 || true
+          case "$CODE" in 3) gh label create budget-queued --force >/dev/null; gh issue edit "$ISSUE" --add-label budget-queued ;; esac
+          { echo "**AI $STEP** finished (exit $CODE), status \`$status\`."; echo; echo '```'; tail -c 3000 "$RUNNER_TEMP/out.txt"; echo '```'; } > "$RUNNER_TEMP/c.md"
+          gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/c.md"
+          # Screen passed -> continue straight to full review.
+          if [ "$STEP" = screen ] && [ "$status" = desk-review ]; then gh workflow run review.yml -f id="$SID" -f step=review -f issue="$ISSUE"; fi

@@ -1,0 +1,14 @@
+{% extends "layout.html" %}
+{% block title %}Issues · {{ cfg.title }}{% endblock %}
+{% block content %}
+<article class="prose">
+  <h1>Issues</h1>
+  {% if issues %}
+  <ul>{% for i in issues %}
+    <li><a href="{{ root }}issues/{{ i._slug }}/">Volume {{ i.volume }}, Number {{ i.number }} ({{ i.year }})</a>{% if i.title %}: {{ i.title }}{% endif %}{% if i.status != "published" %} <span class="badge">{{ i.status }}</span>{% endif %}</li>
+  {% endfor %}</ul>
+  {% else %}
+  <p class="empty">No issues yet. Articles are published continuously and assigned to issues when scheduled.</p>
+  {% endif %}
+</article>
+{% endblock %}

@@ -1,0 +1,14 @@
+name: intake
+# Calls the shared journal engine; journal-specific settings are in config/.
+on:
+  issues:
+    types: [opened, edited]
+permissions:
+  contents: write
+  issues: write
+jobs:
+  run:
+    uses: kmpenner/journal-engine/.github/workflows/intake.yml@v1
+    secrets: inherit
+    with:
+      engine_ref: v1

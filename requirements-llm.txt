@@ -1,0 +1,3 @@
+# LLM CLI for journal.py screen/review/decide only. Pin versions before first paid use.
+llm==0.36
+llm-openrouter

@@ -1,0 +1,82 @@
+name: commands
+# Slash commands in submission-issue comments (SPEC §6.1). Role checks happen in commands.py
+# before any state change; no LLM secrets here. LLM steps are dispatched to review.yml.
+on:
+  workflow_call:
+    inputs:
+      engine_ref: {type: string, default: v1, description: "journal-engine tag or branch"}
+concurrency:
+  group: submission-${{ github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  command:
+    if: contains(github.event.issue.labels.*.name, 'submission') && startsWith(github.event.comment.body, '/')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+      ACTOR: ${{ github.event.comment.user.login }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      # github.token cannot read user-attachments in a private repo (404); a PAT with read access can.
+      ATTACHMENTS_TOKEN: ${{ secrets.ATTACHMENTS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: {repository: kmpenner/journal-engine, ref: "${{ inputs.engine_ref }}", path: .engine}
+      - name: Engine environment
+        run: |
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/.engine" >> "$GITHUB_ENV"
+          echo "JOURNAL_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r .engine/requirements.txt
+      - name: Bot identity
+        run: echo "BOT=$(python -c 'import records;print(records.bot_name())')" >> "$GITHUB_ENV"
+      - name: Comment body to file
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: printf '%s' "$BODY" > "$RUNNER_TEMP/comment.md"
+      - name: Run command
+        id: run
+        run: |
+          sid=$(python .engine/scripts/sid_for_issue.py "$ISSUE") || { echo "no submission for issue"; exit 0; }
+          echo "sid=$sid" >> "$GITHUB_OUTPUT"
+          set +e
+          if head -1 "$RUNNER_TEMP/comment.md" | grep -q '^/resubmit'; then
+            # Authors attach the revision to the /resubmit comment; file it before the command runs.
+            if ! GH_TOKEN="${ATTACHMENTS_TOKEN:-$GH_TOKEN}" python .engine/revision_files.py --id "$sid" --body-file "$RUNNER_TEMP/comment.md" > "$RUNNER_TEMP/files.json"; then
+              cp "$RUNNER_TEMP/files.json" "$RUNNER_TEMP/out.json"; echo "code=1" >> "$GITHUB_OUTPUT"; cat "$RUNNER_TEMP/out.json"; exit 0
+            fi
+            cat "$RUNNER_TEMP/files.json"
+          fi
+          python .engine/commands.py --actor "$ACTOR" --id "$sid" --body-file "$RUNNER_TEMP/comment.md" --apply > "$RUNNER_TEMP/out.json"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/out.json"
+      - name: Report and dispatch
+        if: steps.run.outputs.sid != '' && steps.run.outputs.code != '2'
+        env:
+          SID: ${{ steps.run.outputs.sid }}
+          CODE: ${{ steps.run.outputs.code }}
+        run: |
+          out="$RUNNER_TEMP/out.json"
+          j() { python -c "import json,sys;v=json.load(open('$out')).get('$1');print('' if v is None else (' '.join(v) if isinstance(v,list) else v))"; }
+          msg=$(j message); dispatch=$(j dispatch); status=$(j status); labels=$(j labels)
+          if [ "$CODE" != 0 ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=confused >/dev/null
+            gh issue comment "$ISSUE" --body "Refused: $msg"; exit 0
+          fi
+          git config user.name "$BOT"; git config user.email "actions@users.noreply.github.com"
+          for d in submissions reviews issues production; do [ -e "$d" ] && git add -A "$d"; done
+          git diff --cached --quiet || { git commit -qm "$SID: $(j command) by @$ACTOR"; .engine/scripts/push.sh; }
+          gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=+1 >/dev/null
+          # Replace status:* label
+          for l in $(gh issue view "$ISSUE" --json labels -q '.labels[].name' | grep '^status:' || true); do gh issue edit "$ISSUE" --remove-label "$l"; done
+          for l in "status:$status" $labels; do gh label create "$l" --force >/dev/null; gh issue edit "$ISSUE" --add-label "$l"; done
+          python -c "import json;print(json.load(open('$out'))['message'])" > "$RUNNER_TEMP/msg.md"
+          gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/msg.md"
+          case "$dispatch" in
+            screen|review|decide) gh workflow run review.yml -f id="$SID" -f step="$dispatch" -f issue="$ISSUE" ;;
+            production) gh workflow run production.yml -f id="$SID" -f issue="$ISSUE" ;;
+            publish) gh workflow run build.yml; gh workflow run archive.yml ;;
+          esac
+          case "$status" in rejected|desk-rejected|withdrawn|published) gh issue close "$ISSUE" ;; esac

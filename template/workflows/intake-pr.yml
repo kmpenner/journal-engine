@@ -1,0 +1,16 @@
+name: intake-pr
+# Calls the shared journal engine; journal-specific settings are in config/.
+on:
+  pull_request_target:
+    types: [opened]
+    paths: ["submissions/new-*/**"]
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+jobs:
+  run:
+    uses: kmpenner/journal-engine/.github/workflows/intake-pr.yml@v1
+    secrets: inherit
+    with:
+      engine_ref: v1

@@ -1,0 +1,36 @@
+# Journal identity and feature flags (SPEC §4.3). Read by build.py and journal.py.
+title: "Journal of Digital Biblical Studies"
+abbrev: JDBS
+tagline: "Biblical studies refereed and edited with AI. AI use by authors is permitted and disclosed."
+issn_online: null            # assign when registered
+publisher: "Journal of Digital Biblical Studies (independent)"
+licence: CC-BY-4.0
+licence_url: "https://creativecommons.org/licenses/by/4.0/"
+doi_prefix: null             # 10.xxxx, only if the journal joins Crossref; until then Zenodo issues DOIs (zenodo.py)
+zenodo_community: null       # optional Zenodo community id, e.g. jdbs
+base_url: "https://kmpenner.github.io/journal-of-digital-biblical-studies/"
+contact: ""   # Crossref polite-pool contact for this journal
+primary_language: en
+citation_style: "SBL Handbook of Style, 2nd ed. (CSL)"
+# Where authors start a submission. The issue form lives in the private editorial repo,
+# so authors need access (SPEC §12). Replace with a public form bridge if one is added.
+submit_url: "https://github.com/kmpenner/jdbs-editorial/issues/new?template=submission.yml"
+
+features:
+  ai_decisions_final: false  # SPEC §3: AI decisions are recommendations until a human confirms
+  open_review: true          # review reports are published with the article
+  accept_human_submissions: true
+  accept_ai_submissions: true
+
+# Per-submitter limits (SPEC §11.1 point 3). Also applied per ORCID iD.
+limits:
+  max_open_submissions_per_account: 2
+  max_new_submissions_per_account: 1
+  new_submission_window_days: 7
+  max_review_rounds: 3
+  new_account_days: 90           # younger accounts are labelled new-account and cannot skip triage
+  max_manuscript_bytes: 5000000  # 5 MB (SPEC §11.1 point 5)
+  max_tokens_per_submission: 150000
+  review_timeout_days: 28
+  duplicate_similarity: 0.5      # shingle Jaccard above this is a duplicate
+  min_manuscript_words: 1500

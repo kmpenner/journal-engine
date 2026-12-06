@@ -1,0 +1,50 @@
+name: stalled
+# Watchdog: a submission waiting on an AI step (screen or review) with no review.yml run queued or
+# running, and no commit to its record for over an hour, is labelled "stalled" and the editor is told.
+on:
+  workflow_call:
+    inputs:
+      engine_ref: {type: string, default: v1, description: "journal-engine tag or branch"}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/checkout@v5
+        with: {repository: kmpenner/journal-engine, ref: "${{ inputs.engine_ref }}", path: .engine}
+      - name: Engine environment
+        run: |
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/.engine" >> "$GITHUB_ENV"
+          echo "JOURNAL_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r .engine/requirements.txt
+      - run: |
+          python - <<'PY'
+          import json, subprocess, time
+          from records import all_submission_ids, load_meta
+          WAITING = {"desk-screen": "screen", "desk-review": "review", "in-review": "review"}
+          def sh(*a): return subprocess.run(a, capture_output=True, text=True).stdout
+          active = sh("gh", "run", "list", "-w", "review.yml", "-L", "50", "--json", "status,displayTitle")
+          busy = any(r["status"] in ("queued", "in_progress", "waiting", "pending") for r in json.loads(active or "[]"))
+          for sid in all_submission_ids():
+              m = load_meta(sid)
+              step, issue = WAITING.get(m.get("status")), m.get("issue_number")
+              if not step or not issue or busy:
+                  continue
+              last = int(sh("git", "log", "-1", "--format=%ct", "--", f"submissions/{sid}").strip() or 0)
+              if time.time() - last < 3600:
+                  continue
+              labels = sh("gh", "issue", "view", str(issue), "--json", "labels", "-q", ".labels[].name").split()
+              if "stalled" in labels:
+                  continue
+              sh("gh", "label", "create", "stalled", "--color", "B60205", "--force")
+              sh("gh", "issue", "edit", str(issue), "--add-label", "stalled")
+              sh("gh", "issue", "comment", str(issue), "--body",
+                 f"Stalled: {sid} has been in `{m['status']}` for over an hour with no AI {step} running. "
+                 f"An editor can restart it from Actions → review (id {sid}, step {step}); "
+                 "the label clears on the next status change.")
+              print(f"{sid}: stalled in {m['status']}")
+          PY

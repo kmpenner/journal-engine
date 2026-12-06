@@ -1,0 +1,15 @@
+name: build
+# Calls the shared journal engine; journal-specific settings are in config/.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [templates/**, static/**, config/**, issues/**, announcements/**, prompts/**, published/**]
+permissions:
+  contents: read
+jobs:
+  run:
+    uses: kmpenner/journal-engine/.github/workflows/build.yml@v1
+    secrets: inherit
+    with:
+      engine_ref: v1

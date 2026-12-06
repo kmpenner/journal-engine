@@ -1,0 +1,41 @@
+name: build
+# Build the static site and push it to the public repo, which serves it on GitHub Pages.
+on:
+  workflow_call:
+    inputs:
+      engine_ref: {type: string, default: v1, description: "journal-engine tag or branch"}
+concurrency:
+  group: site-build-${{ github.repository }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: {repository: kmpenner/journal-engine, ref: "${{ inputs.engine_ref }}", path: .engine}
+      - name: Engine environment
+        run: |
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/.engine" >> "$GITHUB_ENV"
+          echo "JOURNAL_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r .engine/requirements.txt
+      - name: Bot identity
+        run: |
+          echo "BOT=$(python -c 'import records;print(records.bot_name())')" >> "$GITHUB_ENV"
+          echo "PUBLIC_REPO=$(python -c 'import records;print(records.journal_cfg()["public_repo"])')" >> "$GITHUB_ENV"
+          echo "TITLE=$(python -c 'import records;print(records.journal_cfg()["title"])')" >> "$GITHUB_ENV"
+      - run: python .engine/build.py --out _site
+      - name: Push to public site repo
+        env:
+          SITE_DEPLOY_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh && printf '%s\n' "$SITE_DEPLOY_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          git clone -q --depth 1 "git@github.com:$PUBLIC_REPO.git" pub
+          rsync -a --delete --exclude .git _site/ pub/
+          touch pub/.nojekyll
+          printf '# %s\n\nPublic site (GitHub Pages), generated from a private editorial repository. Do not edit by hand.\n' "$TITLE" > pub/README.md
+          cd pub && git config user.name "$BOT" && git config user.email "actions@users.noreply.github.com"
+          git add -A && { git diff --cached --quiet || { git commit -qm "Site build ${GITHUB_SHA::7}"; "$GITHUB_WORKSPACE/.engine/scripts/push.sh"; }; }

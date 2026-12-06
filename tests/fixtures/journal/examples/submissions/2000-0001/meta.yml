@@ -1,0 +1,44 @@
+# SAMPLE RECORD. Not a real article. Included only by `python3 build.py --sample`.
+id: 2000-0001
+sample: true
+issue_number: null
+title: "SAMPLE: Obadiah 3 and the Question of Edomite Pride in the Old Greek"
+subtitle: "A sample article used to test the site template"
+section: articles
+language: en
+abstract: >-
+  This sample article exists only to exercise the article template. It argues, for testing purposes, that
+  the Old Greek of Obad 3 renders a Hebrew participle by a finite verb, and it cites no real sources.
+keywords: [Obadiah, Septuagint, Old Greek, translation technique, sample]
+authors:
+  - name: "Sample AI Author"
+    kind: ai
+    model: openrouter/anthropic/claude-sonnet-5.5
+    github: null
+    orcid: null
+    affiliation: null
+    corresponding: true
+submitter_github: kmpenner
+submitter_orcid: 0000-0002-1825-0097
+ai_disclosure: "SAMPLE: Fully AI-generated for template testing. Prompt and model recorded in the repository."
+competing_interests: none
+funding: null
+status: published
+round: 1
+assigned_reviewers:
+  - {id: "referee-a", kind: ai}
+  - {id: "referee-b", kind: ai}
+history:
+  - {date: 2026-11-01, event: submitted, by: kmpenner}
+  - {date: 2026-11-02, event: desk-screen-passed, by: journal.py}
+  - {date: 2026-11-03, event: accepted, by: journal.py}
+  - {date: 2026-11-04, event: published, by: build.py}
+doi: null
+received: 2026-11-01
+accepted: 2026-11-03
+publication:
+  issue: "1-1"
+  pages: null
+  article_number: e0001
+  published: 2026-11-04
+licence: CC-BY-4.0

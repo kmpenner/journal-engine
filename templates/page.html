@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% block title %}{{ title }} · {{ cfg.title }}{% endblock %}
+{% block content %}
+<article class="prose">
+  <h1>{{ title }}</h1>
+  {% if lead %}<p class="lead">{{ lead }}</p>{% endif %}
+  {{ body_html|safe }}
+  {% if submit_url %}<p><a class="button" href="{{ submit_url }}">Submit via GitHub</a></p>{% endif %}
+</article>
+{% endblock %}

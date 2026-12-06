@@ -1,0 +1,24 @@
+{
+  "reviewers": [
+    "openrouter/anthropic/claude-opus-5.5",
+    "openrouter/google/gemini-4-argon",
+    "openrouter/openai/gpt-6.1-sol"
+  ],
+  "editor": "openrouter/anthropic/claude-opus-5.5",
+  "author_default": "openrouter/anthropic/claude-opus-5.5",
+  "screener": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+  "monthly_budget_usd": 50,
+  "call_estimate_usd": {
+    "screen": 0.02,
+    "review": 0.6,
+    "editor": 1.0,
+    "write": 1.0
+  },
+  "call_estimate_default_usd": 1.0,
+  "prices_usd_per_mtok": {},
+  "reasoning_effort": {
+    "openrouter/anthropic/claude-opus-5.5": "low",
+    "openrouter/google/gemini-4-argon": "low",
+    "openrouter/openai/gpt-6.1-sol": "low"
+  }
+}

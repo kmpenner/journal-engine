@@ -1,0 +1,40 @@
+name: archive
+# DOIs and preservation (SPEC §10.1, §10.4): Zenodo record + DOI per published article, Wayback snapshot.
+# Dispatched by commands.yml after /publish-issue; ZENODO_TOKEN lives only here and in review.yml.
+on:
+  workflow_call:
+    inputs:
+      engine_ref: {type: string, default: v1, description: "journal-engine tag or branch"}
+      sandbox: {description: "Use sandbox.zenodo.org (test DOIs)", type: boolean, default: false}
+concurrency: {group: archive, cancel-in-progress: false}
+jobs:
+  deposit:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: {repository: kmpenner/journal-engine, ref: "${{ inputs.engine_ref }}", path: .engine}
+      - name: Engine environment
+        run: |
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/.engine" >> "$GITHUB_ENV"
+          echo "JOURNAL_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r .engine/requirements.txt
+      - name: Bot identity
+        run: echo "BOT=$(python -c 'import records;print(records.bot_name())')" >> "$GITHUB_ENV"
+      - name: Zenodo deposit
+        env:
+          ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}
+          ZENODO_SANDBOX: ${{ inputs.sandbox && '1' || '0' }}
+        run: |
+          if [ -z "$ZENODO_TOKEN" ]; then echo "::warning::ZENODO_TOKEN not set; no DOIs registered"; python .engine/zenodo.py plan; exit 0; fi
+          python .engine/zenodo.py deposit
+      - run: |
+          git config user.name "$BOT"; git config user.email "actions@users.noreply.github.com"
+          git add -A submissions && { git diff --cached --quiet || { git commit -qm "Register DOIs through Zenodo"; .engine/scripts/push.sh; }; }
+      - run: gh workflow run build.yml
+      - name: Wayback snapshots (after the site is rebuilt)
+        run: sleep 180 && python .engine/zenodo.py wayback || true

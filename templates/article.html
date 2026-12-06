@@ -1,0 +1,88 @@
+{% extends "layout.html" %}
+{% block title %}{{ a._title }} · {{ cfg.title }}{% endblock %}
+{% block description %}{{ a.abstract|truncate(300, true, "…") }}{% endblock %}
+{% block head %}
+{% for name, content in [("citation_title", meta.citation_title), ("citation_publication_date", meta.citation_publication_date), ("citation_journal_title", meta.citation_journal_title), ("citation_issn", meta.citation_issn), ("citation_volume", meta.citation_volume), ("citation_issue", meta.citation_issue), ("citation_firstpage", meta.citation_firstpage), ("citation_doi", meta.citation_doi), ("citation_abstract_html_url", meta.citation_abstract_html_url), ("citation_language", meta.citation_language)] %}{% if content %}
+<meta name="{{ name }}" content="{{ content }}">
+{% endif %}{% endfor %}
+{% for au in meta.citation_authors %}<meta name="citation_author" content="{{ au }}">
+{% endfor %}{% for k in meta.citation_keywords %}<meta name="citation_keywords" content="{{ k }}">
+{% endfor %}{% for k, v in meta.dc.items() %}{% if v %}<meta name="{{ k }}" content="{{ v if v is string else v|join('; ') }}">
+{% endif %}{% endfor %}
+<meta property="og:title" content="{{ a._title }}">
+<meta property="og:type" content="article">
+<meta property="og:url" content="{{ meta.url }}">
+<meta property="og:description" content="{{ a.abstract|truncate(300, true, '…') }}">
+<link rel="canonical" href="{{ meta.url }}">
+<script type="application/ld+json">
+{{ meta.jsonld|safe }}
+</script>
+{% endblock %}
+{% block content %}
+<article class="prose article" lang="{{ a.language or 'en' }}">
+  {% if a._sample %}<p class="sample-banner" role="note">SAMPLE ARTICLE. Fictional content for template testing.</p>{% endif %}
+  <p class="kicker">{{ a._sec }}{% if a.publication %} · {{ cfg.abbrev }} {{ a.publication.issue or "" }}{% if a.publication.article_number %} · {{ a.publication.article_number }}{% endif %}{% endif %}</p>
+  {% if a.retracted %}<div class="retraction" role="alert"><strong>Retracted</strong> on {{ a.retracted.date }}. {{ a.retracted.notice }}</div>{% endif %}
+  <h1>{{ a._title }}</h1>
+  {% if a.subtitle %}<p class="subtitle">{{ a.subtitle }}</p>{% endif %}
+  <p class="authors">{% for au in a.authors %}<span>{{ au.name }}{% if au.kind == "ai" %} <span class="badge ai" title="AI model credited as author">AI</span>{% if au.model %} <code>{{ au.model }}</code>{% endif %}{% endif %}</span>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  <dl class="facts">
+    {% if a.received %}<dt>Received</dt><dd>{{ a.received }}</dd>{% endif %}
+    {% if a.accepted %}<dt>Accepted</dt><dd>{{ a.accepted }}</dd>{% endif %}
+    {% if a.publication and a.publication.published %}<dt>Published</dt><dd>{{ a.publication.published }}</dd>{% endif %}
+    {% if a.doi %}<dt>DOI</dt><dd><a href="https://doi.org/{{ a.doi }}">{{ a.doi }}</a></dd>{% endif %}
+    <dt>Licence</dt><dd><a href="{{ cfg.licence_url }}" rel="license">{{ a.licence or cfg.licence }}</a></dd>
+    <dt>AI disclosure</dt><dd>{{ a.ai_disclosure }}</dd>
+    <dt>Competing interests</dt><dd>{{ a.competing_interests or "none" }}</dd>
+  </dl>
+  <section class="abstract" aria-labelledby="abs-h">
+    <h2 id="abs-h">Abstract</h2>
+    <p>{{ a.abstract }}</p>
+    {% if a.keywords %}<p><strong>Keywords:</strong> {{ a.keywords|join(", ") }}</p>{% endif %}
+  </section>
+  <section class="fulltext">
+    {{ a._manuscript_html|safe }}
+  </section>
+  <section class="review-record" aria-labelledby="rr-h">
+    <h2 id="rr-h">Open review record</h2>
+    <p>Referee reports and editorial decisions are published with the article (open review).</p>
+    {% for r in a._rounds %}
+    <h3>Round {{ r.round }}</h3>
+    {% for rep in r.reports %}
+    <details>
+      <summary>Referee report: {{ rep.reviewer or "referee" }}{% if rep.model %} ({{ rep.model }}){% endif %}, recommendation <strong>{{ (rep.recommendation or "")|replace("_", " ") }}</strong></summary>
+      <p>{{ rep.summary }}</p>
+      {% if rep.strengths %}<h4>Strengths</h4><ul>{% for x in rep.strengths %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+      {% if rep.weaknesses %}<h4>Weaknesses</h4><ul>{% for x in rep.weaknesses %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+      {% if rep.suspect_citations %}<h4>Suspect citations</h4><ul>{% for x in rep.suspect_citations %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+      <p class="scores">Originality {{ rep.originality }}, soundness {{ rep.soundness }}, clarity {{ rep.clarity }}, significance {{ rep.significance }} (1 to 10)</p>
+    </details>
+    {% else %}<p>No referee reports recorded for this round.</p>{% endfor %}
+    {% if r.decision %}<p><strong>Decision:</strong> {{ r.decision.decision }}{% if r.decision.date %} ({{ r.decision.date }}){% endif %}{% if r.decision.mean_score %}, mean referee score {{ r.decision.mean_score }}{% endif %}</p>{% endif %}
+    {% if r.letter %}<details><summary>Decision letter</summary><div class="letter">{{ r.letter|e|replace("\n", "<br>")|safe }}</div></details>{% endif %}
+    {% endfor %}
+    {% if a.issue_number %}<p><small>Submission record: issue {{ a.issue_number }} in the editorial repository.</small></p>{% endif %}
+  </section>
+  <section class="cite">
+    <h2>How to cite</h2>
+    <p><span class="label">{{ cfg.citation.label }}</span> {{ a._cite }}</p>
+    <p><span class="label">Export</span> <a href="article.bib">BibTeX</a> · <a href="article.ris">RIS</a></p>
+  </section>
+  {% if a._galleys.current %}
+  <section class="galleys" aria-labelledby="gal-h">
+    <h2 id="gal-h">Galleys</h2>
+    <ul>
+      {% if "article.html" in a._galleys.current %}<li><a href="article.html">Full text (HTML)</a></li>{% endif %}
+      {% if "article.pdf" in a._galleys.current %}<li><a href="article.pdf">PDF</a></li>{% endif %}
+      {% if "article.jats.xml" in a._galleys.current %}<li><a href="article.jats.xml">JATS XML</a></li>{% endif %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if a._galleys.versions %}
+  <section class="versions" aria-labelledby="ver-h">
+    <h2 id="ver-h">Versions</h2>
+    <ul>{% for v in a._galleys.versions %}<li><a href="{{ v }}/">{{ v }}</a></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+</article>
+{% endblock %}

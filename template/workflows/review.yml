@@ -1,0 +1,21 @@
+name: review
+# Calls the shared journal engine; journal-specific settings are in config/.
+on:
+  workflow_dispatch:
+    inputs:
+      id: {description: "Submission id (YYYY-NNNN)", required: true}
+      step: {description: "screen | review | decide", required: true, type: choice, options: [screen, review, decide]}
+      issue: {description: "Issue number for the result comment", required: false}
+permissions:
+  contents: write
+  issues: write
+  actions: write
+jobs:
+  run:
+    uses: kmpenner/journal-engine/.github/workflows/review.yml@v1
+    secrets: inherit
+    with:
+      engine_ref: v1
+      id: ${{ inputs.id }}
+      step: ${{ inputs.step }}
+      issue: ${{ inputs.issue }}

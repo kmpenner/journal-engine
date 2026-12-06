@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+<channel>
+  <title>{{ cfg.title }}</title>
+  <link>{{ base }}</link>
+  <description>{{ cfg.tagline }}</description>
+  <language>{{ cfg.primary_language }}</language>
+  {% for a in articles %}
+  <item>
+    <title>{{ a._title }}</title>
+    <link>{{ base }}articles/{{ a.id }}/</link>
+    <guid isPermaLink="true">{{ base }}articles/{{ a.id }}/</guid>
+    <description>{{ a.abstract }}</description>
+    {% if a.publication and a.publication.published %}<pubDate>{{ a.publication.published }}T00:00:00Z</pubDate>{% endif %}
+  </item>
+  {% endfor %}
+</channel>
+</rss>

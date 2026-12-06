@@ -1,0 +1,15 @@
+name: stalled
+# Calls the shared journal engine; journal-specific settings are in config/.
+on:
+  schedule: [{cron: "41 * * * *"}]
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+  actions: read
+jobs:
+  run:
+    uses: kmpenner/journal-engine/.github/workflows/stalled.yml@v1
+    secrets: inherit
+    with:
+      engine_ref: v1

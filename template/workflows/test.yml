@@ -1,0 +1,14 @@
+name: test
+# Calls the shared journal engine; journal-specific settings are in config/.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  run:
+    uses: kmpenner/journal-engine/.github/workflows/test.yml@v1
+    secrets: inherit
+    with:
+      engine_ref: v1

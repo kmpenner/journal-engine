@@ -1,0 +1,84 @@
+name: intake
+# New submission issue -> submissions/<id>/ + intake checks. No LLM secrets here (SPEC §11.1).
+on:
+  workflow_call:
+    inputs:
+      engine_ref: {type: string, default: v1, description: "journal-engine tag or branch"}
+concurrency:
+  group: submission-${{ github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  intake:
+    # Issues opened by intake-pr.yml (the bot) are taken in there, with the PR's manuscript.
+    if: contains(github.event.issue.labels.*.name, 'submission') && github.event.issue.user.login != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+      AUTHOR: ${{ github.event.issue.user.login }}
+      TITLE: ${{ github.event.issue.title }}
+      AUTHOR_CREATED: ${{ github.event.issue.user.created_at }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: {repository: kmpenner/journal-engine, ref: "${{ inputs.engine_ref }}", path: .engine}
+      - name: Engine environment
+        run: |
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/.engine" >> "$GITHUB_ENV"
+          echo "JOURNAL_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r .engine/requirements.txt && sudo apt-get install -y -qq pandoc
+      - name: Bot identity
+        run: echo "BOT=$(python -c 'import records;print(records.bot_name())')" >> "$GITHUB_ENV"
+      - name: Write issue body to a file (never interpolated into the shell)
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+      - name: Skip if already taken in
+        id: existing
+        run: |
+          # Re-run intake on edit only while the submission is waiting for the author to fix it.
+          if sid=$(python .engine/scripts/sid_for_issue.py "$ISSUE"); then
+            st=$(python -c "from records import load_meta;print(load_meta('$sid')['status'])")
+            [ "$st" = needs-info ] || echo "sid=$sid" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Attachment (.docx) -> Markdown
+        if: steps.existing.outputs.sid == ''
+        env:
+          # Private-repo attachments need a fine-grained PAT (Contents: read on this repo); github.token gets 404.
+          GH_TOKEN: ${{ secrets.ATTACHMENT_TOKEN || github.token }}
+        run: |
+          if .engine/scripts/fetch_attachment.sh "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/manuscript.md"; then
+            echo "MS_ARG=--manuscript-file $RUNNER_TEMP/manuscript.md" >> "$GITHUB_ENV"
+          fi
+      - name: Intake checks
+        if: steps.existing.outputs.sid == ''
+        id: intake
+        run: |
+          set +e
+          python .engine/intake.py from-issue --issue "$ISSUE" --author "$AUTHOR" --account-created "$AUTHOR_CREATED" \
+            --body-file "$RUNNER_TEMP/body.md" --title "$TITLE" --check-orcid $MS_ARG > "$RUNNER_TEMP/result.json"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/result.json"
+      - name: Commit, label, comment
+        if: steps.existing.outputs.sid == ''
+        run: |
+          state=$(python -c "import json;print(json.load(open('$RUNNER_TEMP/result.json'))['state'])")
+          sid=$(python -c "import json;print(json.load(open('$RUNNER_TEMP/result.json'))['id'])")
+          git config user.name "$BOT"; git config user.email "actions@users.noreply.github.com"
+          git add "submissions/$sid" && git commit -qm "intake: $sid ($state) by @$AUTHOR" && .engine/scripts/push.sh
+          gh label create "status:$state" --force >/dev/null
+          for l in $(gh issue view "$ISSUE" --json labels -q '.labels[].name|select(startswith("status:"))'); do [ "$l" = "status:$state" ] || gh issue edit "$ISSUE" --remove-label "$l"; done
+          gh issue edit "$ISSUE" --add-label "status:$state"
+          python - "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/comment.md" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print(f"**Submission {r['id']}**: intake state `{r['state']}`.\n")
+          for e in r.get("errors", []): print(f"- ❌ {e}")
+          for w in r.get("warnings", []): print(f"- ⚠️ {w}")
+          if r["state"] == "submitted": print("\nReceived. An editor will triage it (`/triage-ok`) before AI review.")
+          elif r["state"] == "needs-info": print("\nPlease edit the issue to fix the problems above; intake re-runs on edit.")
+          PY
+          gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/comment.md"
+          if [ "$state" = spam ]; then gh issue close "$ISSUE" --reason "not planned"; gh issue lock "$ISSUE"; fi

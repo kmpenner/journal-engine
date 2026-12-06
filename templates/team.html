@@ -1,0 +1,14 @@
+{% extends "layout.html" %}
+{% block title %}Editorial team · {{ cfg.title }}{% endblock %}
+{% block content %}
+<article class="prose">
+  <h1>Editorial team</h1>
+  <h2>Editors</h2>
+  <ul>{% for e in editors %}<li>{{ e.name }}{% if loop.first %}, editor-in-chief{% endif %}</li>{% else %}<li>To be announced.</li>{% endfor %}</ul>
+  <h2>Section editors</h2>
+  <ul>{% for s in section_editors %}<li><a href="https://github.com/{{ s.user }}">{{ s.user }}</a> ({{ s.sections|join(", ") }})</li>{% else %}<li>None yet.</li>{% endfor %}</ul>
+  <h2>Referees</h2>
+  <p>Referees are AI models listed in the review record of each article. Human referees are listed here when appointed.</p>
+  <ul>{% for r in reviewers %}<li>{{ r }}</li>{% else %}<li>None yet.</li>{% endfor %}</ul>
+</article>
+{% endblock %}

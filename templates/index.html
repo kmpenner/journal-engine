@@ -1,0 +1,30 @@
+{% extends "layout.html" %}
+{% block content %}
+<section class="hero">
+  <h1>{{ cfg.title }}</h1>
+  <p class="lead">{{ cfg.tagline }}</p>
+  <p><a class="button" href="{{ cfg.submit_url }}">Submit a manuscript</a> <a class="button ghost" href="{{ root }}about/">About the journal</a></p>
+</section>
+{% if issue %}
+<section>
+  <h2>Current issue</h2>
+  <p><a href="{{ root }}issues/{{ issue._slug }}/">Volume {{ issue.volume }}, Number {{ issue.number }} ({{ issue.year }}){% if issue.title %}: {{ issue.title }}{% endif %}</a></p>
+</section>
+{% endif %}
+<section>
+  <h2>Latest articles</h2>
+  {% if articles %}
+  <ol class="articles">
+    {% for a in articles %}
+    <li>
+      <a href="{{ root }}articles/{{ a.id }}/" lang="{{ a.language or 'en' }}">{{ a._title }}</a>
+      <span class="meta">{{ authors_line(a) }}{% if a.publication and a.publication.published %} · published {{ a.publication.published }}{% endif %}</span>
+      {% if a._sample %}<span class="badge sample">SAMPLE</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="empty">No articles have been published yet. Submissions are refereed before publication; see <a href="{{ root }}about/policies/review-policy/">the review policy</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}

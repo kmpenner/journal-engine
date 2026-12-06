@@ -1,0 +1,9 @@
+{
+  "summary": "SAMPLE REPORT. Second placeholder referee report for template testing.",
+  "strengths": ["Bidirectional Hebrew spans are marked for the reader."],
+  "weaknesses": ["Sample content: the bibliography has a single placeholder entry."],
+  "suspect_citations": ["Sample Author, A Placeholder Commentary (fictional)"],
+  "originality": 2, "soundness": 4, "clarity": 6, "significance": 2,
+  "recommendation": "major_revisions",
+  "reviewer": "referee-b", "model": "sample", "date": "2026-11-03", "round": 1
+}

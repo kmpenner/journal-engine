@@ -1,0 +1,14 @@
+% JDBS PDF galley preamble (LuaLaTeX). @FONTS@ is replaced with the vendored fonts directory.
+\usepackage{fontspec}
+\setmainfont{GentiumBookPlus}[Path=@FONTS@/, Extension=.ttf, UprightFont=*-Regular, ItalicFont=*-Italic,
+  BoldFont=*-Bold, BoldItalicFont=*-BoldItalic, Ligatures=TeX, Numbers=OldStyle]
+\newfontfamily\hebrewfont{SILEOT}[Path=@FONTS@/, Extension=.ttf, Script=Hebrew, Scale=1.05]
+\usepackage{microtype}
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\large\scshape}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\itshape}{\thesubsection}{1em}{}
+\usepackage{fancyhdr}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[C]{\footnotesize\scshape Journal of Digital Biblical Studies}
+\fancyfoot[C]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
