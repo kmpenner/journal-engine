@@ -101,3 +101,26 @@ def test_revise_needing_new_analysis_stands():
 def test_schemas_require_remedy():
     assert "remedy" in journal.editor_schema()["properties"]["points"]["items"]["required"]
     assert "remedy" in journal.REVIEW_SCHEMA["properties"]["new_points"]["items"]["required"]
+
+
+def _rev(**kw):
+    p = {**pt("R1-1"), "remedy": "new_analysis", **kw}
+    return {"decision": "revise", "points": [p], "letter": "Dear Author,\n\nx\n\nSincerely,\nThe Editor"}
+
+
+def test_round_point_from_existing_data_is_a_narrowed_claim():
+    d = _rev(uses_existing_data=True, raised_by=[1, 2])
+    journal.enforce_convergence(d, 1, [], final=False)
+    assert d["decision"] == "accept_with_corrections"
+
+
+def test_lone_referee_point_needs_editor_justification():
+    d = _rev(uses_existing_data=False, raised_by=[1], single_referee_justification="")
+    journal.enforce_convergence(d, 1, [], final=False)
+    assert d["decision"] == "accept_with_corrections"
+    d = _rev(uses_existing_data=False, raised_by=[1], single_referee_justification="The collation is wrong.")
+    journal.enforce_convergence(d, 1, [], final=False)
+    assert d["decision"] == "revise"
+    d = _rev(uses_existing_data=False, raised_by=[1, 3, 3], single_referee_justification="")
+    journal.enforce_convergence(d, 1, [], final=False)
+    assert d["decision"] == "revise"

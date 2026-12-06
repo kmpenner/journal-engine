@@ -46,7 +46,9 @@ REVIEW_SCHEMA = {"type": "object", "properties": {
     "new_points": {"type": "array", "items": {"type": "object", "properties": {
         "text": {"type": "string"}, "conclusion_changing": {"type": "boolean"}, "fixable": {"type": "boolean"},
         "remedy": {"type": "string", "enum": REMEDIES},
-        "why": {"type": "string"}}, "required": ["text", "conclusion_changing", "fixable", "remedy", "why"],
+        "author_action": {"type": "string"}, "uses_existing_data": {"type": "boolean"},
+        "why": {"type": "string"}},
+        "required": ["text", "conclusion_changing", "fixable", "remedy", "author_action", "uses_existing_data", "why"],
         "additionalProperties": False}},
     "originality": {"type": "integer"}, "soundness": {"type": "integer"},
     "clarity": {"type": "integer"}, "significance": {"type": "integer"},
@@ -66,8 +68,12 @@ def editor_schema(final=False, corrections_check=False):
             "id": {"type": "string"}, "text": {"type": "string"},
             "conclusion_changing": {"type": "boolean"}, "fixable": {"type": "boolean"},
             "remedy": {"type": "string", "enum": REMEDIES},
+            "author_action": {"type": "string"}, "uses_existing_data": {"type": "boolean"},
+            "raised_by": {"type": "array", "items": {"type": "integer"}},
+            "single_referee_justification": {"type": "string"},
             "status": {"type": "string", "enum": POINT_STATUSES}},
-            "required": ["id", "text", "conclusion_changing", "fixable", "remedy", "status"],
+            "required": ["id", "text", "conclusion_changing", "fixable", "remedy", "author_action",
+                         "uses_existing_data", "raised_by", "single_referee_justification", "status"],
             "additionalProperties": False}},
         "corrections": {"type": "array", "items": {"type": "string"}}},
         "required": ["decision", "rationale", "letter", "points", "corrections"]}
@@ -352,6 +358,17 @@ def review(sid, rnd=None):
     return _editor(sid, meta, rnd, reports, text, today)
 
 
+def round_point(p):
+    """Whether a point can justify a new referee round. Points written before a field existed are not held to it.
+    - its remedy needs new analysis or evidence (missing remedy counts as new_analysis);
+    - it cannot be met from data already in the paper (that is a narrowed claim, whatever the label);
+    - two referees raised or endorsed it, or the editor justified a lone referee's point in the letter."""
+    if p.get("remedy", "new_analysis") not in ROUND_REMEDIES or p.get("uses_existing_data"):
+        return False
+    raised = p.get("raised_by")
+    return raised is None or len(set(raised)) >= 2 or bool((p.get("single_referee_justification") or "").strip())
+
+
 def enforce_convergence(d, rnd, prior_points, final):
     """Hold the AI editor to the convergence rules in code, whatever the model wrote. Returns notes on what changed.
     - revise needs at least one open point that changes the conclusion, that revision can fix, and whose remedy
@@ -362,11 +379,11 @@ def enforce_convergence(d, rnd, prior_points, final):
     notes = []
     blocking = [p for p in d.get("points", []) if p.get("status") == "open" and p.get("conclusion_changing")]
     fixable = [p for p in blocking if p.get("fixable", True)]
-    # Points written before `remedy` existed count as needing a round.
-    needs_round = [p for p in fixable if p.get("remedy", "new_analysis") in ROUND_REMEDIES]
+    needs_round = [p for p in fixable if round_point(p)]
     if d["decision"] == "revise" and (final or not needs_round):
         why = ("final round" if final else "no open conclusion-changing point that revision can fix" if not fixable
-               else "every open point can be met by a correction, a narrowed claim or added discussion")
+               else "every open point can be met by a correction, a narrowed claim or added discussion, from the "
+                 "paper's own data, or rests on one referee without the editor's justification")
         d["decision"] = "accept_with_corrections"
         notes.append(f"revise changed to accept_with_corrections ({why})")
         listed = d.setdefault("corrections", [])
@@ -421,6 +438,10 @@ def _editor(sid, meta, rnd, reports, text, today, corrections_check=False):
     d["convergence_notes"] = enforce_convergence(d, rnd, prior, final)
     d["ai_recommends"] = d["decision"]
     rdir.mkdir(parents=True, exist_ok=True)
+    with (ROOT / "severity_log.jsonl").open("a") as f:  # per-model calibration: each referee against the decision
+        for r in reports:
+            f.write(json.dumps({"sid": sid, "round": rnd, "date": today, "model": r.get("model"),
+                                "recommendation": r["recommendation"], "decision": d["decision"]}) + "\n")
     (rdir / "decision.json").write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
     (rdir / "letter.md").write_text(d["letter"] + "\n")
     # Disagreement rule: an AI decision is never final when the reports are two or more steps apart.
